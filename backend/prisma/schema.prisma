@@ -1,0 +1,120 @@
+// Schéma MINIMAL pour ce squelette. À réconcilier avec prisma/schema.prisma de perle-mobile-api.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  SUPER_ADMIN // exploitation technique uniquement (D-03)
+}
+
+enum MembershipRole {
+  ADMIN
+  PRESIDENT
+  VICE_PRESIDENT
+  SECRETARY_GENERAL
+  FINANCIAL_MANAGER
+  ORGANIZER
+  MEMBER
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum ContributionStatus {
+  PENDING
+  PARTIAL
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  BANK_DEPOSIT
+}
+
+model User {
+  id           String      @id @default(cuid())
+  email        String      @unique
+  fullName     String
+  passwordHash String
+  role         UserRole    @default(USER)
+  isActive     Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  membership   Membership?
+}
+
+model Organization {
+  id            String         @id @default(cuid())
+  name          String
+  memberships   Membership[]
+  contributions Contribution[]
+  auditLogs     AuditLog[]
+}
+
+model Membership {
+  id             String           @id @default(cuid())
+  userId         String           @unique
+  organizationId String
+  memberNumber   Int              @default(autoincrement())
+  role           MembershipRole   @default(MEMBER)
+  status         MembershipStatus @default(ACTIVE)
+  // D-15 : autorisation financière du vice-président, distincte du rôle, accordée par ADMIN
+  financeGrant   Boolean          @default(false)
+  createdAt      DateTime         @default(now())
+  user           User             @relation(fields: [userId], references: [id])
+  organization   Organization     @relation(fields: [organizationId], references: [id])
+  contributions  Contribution[]
+
+  @@unique([organizationId, memberNumber])
+}
+
+model Contribution {
+  id             String             @id @default(cuid())
+  organizationId String
+  membershipId   String
+  title          String
+  amountDue      Int // XOF entier (réserve Int/BigInt à trancher, voir conception)
+  amountPaid     Int                @default(0)
+  dueDate        DateTime // D-19
+  status         ContributionStatus @default(PENDING)
+  createdAt      DateTime           @default(now())
+  organization   Organization       @relation(fields: [organizationId], references: [id])
+  membership     Membership         @relation(fields: [membershipId], references: [id])
+  payments       Payment[]
+}
+
+model Payment {
+  id             String        @id @default(cuid())
+  contributionId String
+  amount         Int
+  method         PaymentMethod
+  reference      String // clé d'idempotence fournie par le client
+  recordedById   String // encaisseur (membership)
+  createdAt      DateTime      @default(now())
+  contribution   Contribution  @relation(fields: [contributionId], references: [id])
+
+  @@unique([contributionId, reference])
+}
+
+model AuditLog {
+  id             String       @id @default(cuid())
+  organizationId String
+  actorId        String // membership
+  action         String
+  entity         String
+  entityId       String
+  meta           Json?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id])
+}

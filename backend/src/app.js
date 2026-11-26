@@ -1,0 +1,20 @@
+import express from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import { env } from './config/env.js';
+import { errorHandler, notFound } from './shared/errors.js';
+import authRoutes from './modules/auth/auth.routes.js';
+import memberRoutes from './modules/members/members.routes.js';
+import contributionRoutes from './modules/contributions/contributions.routes.js';
+
+export const app = express();
+app.disable('x-powered-by');
+app.use(helmet());
+app.use(cors({ origin: env.CORS_ORIGIN }));
+app.use(express.json({ limit: '100kb' }));
+app.get('/health', (req, res) => res.json({ ok: true }));
+app.use('/api/auth', authRoutes);
+app.use('/api/members', memberRoutes);
+app.use('/api/contributions', contributionRoutes);
+app.use(notFound);
+app.use(errorHandler);
